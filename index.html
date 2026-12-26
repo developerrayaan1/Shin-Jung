@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Shin Jung</title>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-PLK2D767"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+<style>
+*{box-sizing:border-box;touch-action:none}html,body{margin:0;height:100%;overflow:hidden;background:#b8dcea;font-family:system-ui,Arial}canvas{display:block}
+#hud{position:fixed;top:9px;left:0;right:0;display:flex;justify-content:center;gap:7px;pointer-events:none}.pill{background:#17364ddd;color:white;border:1px solid #ffffff70;border-radius:12px;padding:7px 10px;font-weight:900;font-size:12px}
+#note{position:fixed;top:48px;left:0;right:0;text-align:center;color:#173c53;font-size:11px;font-weight:800;pointer-events:none}
+#joy{position:fixed;left:18px;bottom:20px;width:120px;height:120px;border-radius:50%;border:2px solid #ffffffbb;background:#123d5b33}#knob{position:absolute;left:33px;top:33px;width:50px;height:50px;border-radius:50%;border:2px solid white;background:#ffffffb9}
+button{border:2px solid white;border-radius:50%;color:white;font-weight:900;box-shadow:0 4px 12px #2348}
+#throw{position:fixed;right:20px;bottom:30px;width:86px;height:86px;background:#c8424b;font-size:13px}#dash{position:fixed;right:115px;bottom:24px;width:64px;height:64px;background:#397ebd;font-size:11px}
+#screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:linear-gradient(#123e60d9,#08273eea);color:white;text-align:center}
+.panel{max-width:390px;width:100%;padding:22px;border:1px solid #ffffff55;border-radius:24px;background:#ffffff14}
+h1{margin:0;font-size:clamp(34px,9vw,48px);line-height:1;color:white}h1 span{display:block;color:#f2d16a;font-size:.5em;letter-spacing:3px;margin-top:9px}
+p{line-height:1.45;color:#e7f7ff}.small{font-size:11px;opacity:.85}
+input{display:block;width:100%;padding:12px;margin:8px 0;border-radius:12px;border:1px solid #ffffff77;background:#ffffffed;color:#16344a;font-size:14px;touch-action:auto}
+#start{border:0;border-radius:14px;background:#f2d16a;color:#18364a;padding:13px 22px;font-size:17px;margin-top:8px;width:100%}
+.modeRow{display:flex;gap:9px;margin:14px 0}.modeBtn{flex:1;border-radius:13px;padding:12px 8px;background:#ffffff18;border:1px solid #ffffff66;color:white;font-size:14px}.modeBtn.selected{background:#f2d16a;color:#18364a;border-color:#f2d16a}.modeDesc{min-height:44px;font-size:12px;margin:6px 0 12px}
+
+#winnerBanner{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;display:none;width:min(96vw,680px);padding:30px 22px;border:3px solid #fff;border-radius:18px;text-align:center;color:#fff;font-weight:1000;font-size:clamp(30px,8vw,54px);letter-spacing:1.5px;background:linear-gradient(135deg,#17364eee,#071d35f5);box-shadow:0 10px 35px #001b3c99;text-shadow:0 2px 8px #0008;pointer-events:none}
+#winnerBanner small{display:block;font-size:clamp(13px,3.5vw,18px);letter-spacing:0;margin-top:8px;color:#f2d16a}
+
+ #devname{
+  color: white;
+  text-decoration: underline;
+}
+
+</style>
+</head>
+<body>
+<div id="hud"><div class="pill" id="count">👥 1/8</div><div class="pill" id="score">🔴 0 — 0 🔵</div><div class="pill" id="time">02:00</div><div class="pill" id="health">❤️ 100</div></div>
+<div id="note">SHIN JUNG • شین جنگ • Snow Fight</div><div id="winnerBanner"></div>
+<div id="joy"><div id="knob"></div></div><button id="throw">❄ THROW</button><button id="dash">DASH</button>
+<div id="screen"><div class="panel">
+<h1>SHIN JUNG<span>شین جنگ</span></h1>
+<p><b>Snow battlefield • 4v4<br>Developed By <a id="devname" href="https://www.instagram.com/rayaannn56?dmpr=YnhhNXBnZWRpODcy">Rayaan Raheem</a></b></p>
+<div class="modeRow"><button class="modeBtn selected" id="aiMode">🤖 AI MODE</button><button class="modeBtn" id="onlineMode">🌐 PLAY ONLINE</button></div>
+<p id="modeDesc" class="modeDesc">Offline battle: you and 3 AI teammates vs 4 AI opponents.</p>
+<input id="name" placeholder="Player nickname" maxlength="18" value="Snow Player">
+<p class="small" id="onlineHelp" style="display:none">Automatic matchmaking • No room codes • 4 players vs 4 players. Online requires Supabase configuration.</p>
+<button id="start">PLAY VS AI</button>
+<p id="status" class="small">AI mode ready</p>
+</div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const SUPABASE_URL='https://xbwbzqzjoyurrwlkhnnv.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_ToCLPaiF0c4mhEJyXcTApA_0xVUrSzc';
+let supabase=null,channel=null,online=false,gameMode='ai',playerId=null,playerName='Snow Player',matchId=null;
+const remote=new Map(),remoteShots=[];
+const scene=new THREE.Scene();scene.background=new THREE.Color('#d9effa');scene.fog=new THREE.Fog('#d9effa',48,130);
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,300);camera.position.set(0,34,30);camera.lookAt(0,0,0);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xeaf8ff,0x718b75,2.1));const sun=new THREE.DirectionalLight(0xfff4dc,2.4);sun.position.set(-25,45,20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(color,roughness=.9)=>new THREE.MeshStandardMaterial({color,roughness});
+const snow=mat('#edfaff'),ice=mat('#a9d8ed'),wood=mat('#89634b'),darkWood=mat('#5d4032'),roof=mat('#754d3c'),snowRoof=mat('#ffffff'),leaf=mat('#326d57'),trunk=mat('#65462f');
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(100,100),snow);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const lane=new THREE.Mesh(new THREE.PlaneGeometry(7,100),mat('#d2e5eb'));lane.rotation.x=-Math.PI/2;lane.position.y=.015;scene.add(lane);
+const cross=new THREE.Mesh(new THREE.PlaneGeometry(100,6),mat('#d2e5eb'));cross.rotation.x=-Math.PI/2;cross.position.y=.02;scene.add(cross);
+const obstacles=[];
+function box(w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+function house(x,z,scale=1){box(3.2*scale,2.3*scale,2.7*scale,wood,x,1.15*scale,z);let r=new THREE.Mesh(new THREE.ConeGeometry(2.4*scale,1.7*scale,4),snowRoof);r.position.set(x,2.7*scale,z);r.rotation.y=Math.PI/4;r.castShadow=true;scene.add(r);box(.55*scale,1.15*scale,.1*scale,darkWood,x,.58*scale,z-1.36*scale);box(.55*scale,.55*scale,.12*scale,ice,x-1*scale,1.35*scale,z-1.38*scale);box(.55*scale,.55*scale,.12*scale,ice,x+1*scale,1.35*scale,z-1.38*scale);obstacles.push({x,z,r:2.25*scale,type:'house'})}
+function tree(x,z,kind=0){box(.35,.9,.35,trunk,x,.45,z);let cone=new THREE.Mesh(new THREE.ConeGeometry(kind?1.6:1.2,3.2,7),leaf);cone.position.set(x,2,z);cone.castShadow=true;scene.add(cone);let cap=new THREE.Mesh(new THREE.ConeGeometry(kind?1.7:1.3,3.25,7),snowRoof);cap.position.set(x,2.12,z);cap.castShadow=true;scene.add(cap);obstacles.push({x,z,r:kind?1.05:.85,type:'tree'})}
+for(const [x,z,s] of [[-20,-17,1.1],[-14,-22,.9],[17,-19,1.1],[23,-12,.8],[-22,18,.9],[20,20,1.1],[-12,25,.8],[12,26,1]])house(x,z,s);
+for(let i=0;i<38;i++){let x=(Math.random()-.5)*90,z=(Math.random()-.5)*90;if(Math.abs(x)<12&&Math.abs(z)<12)continue;tree(x,z,Math.random()>.5?1:0)}
+// Extra cover obstacles across the middle of the battlefield
+function barricade(x,z,w=3.8,d=.9){
+  box(w,1.15,d,darkWood,x,.575,z);
+  box(w+.12,.18,d+.12,snowRoof,x,1.18,z);
+  obstacles.push({x,z,r:Math.max(w,d)*.48,type:'barricade'});
+}
+barricade(-3,-17,4.2,1);
+barricade(4,-10,3.4,1);
+barricade(-4,-2,3.8,1);
+barricade(4,7,4.2,1);
+barricade(-3,15,3.5,1);
+// Removed side barricades at x=±12 near team spawn zones.
+
+for(let i=0;i<13;i++){let m=new THREE.Mesh(new THREE.ConeGeometry(8+Math.random()*7,13+Math.random()*12,5),mat('#c2deeb'));m.position.set(-48+i*8,-1,-48);m.rotation.y=Math.random();scene.add(m)}
+const points=[];for(let i=0;i<=30;i++){let t=i/30;points.push(new THREE.Vector3(-48+t*96,-.01,24+Math.sin(t*8)*5))}
+const stream=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),70,1.35,8,false),ice);scene.add(stream);
+function snowballMesh(){let m=new THREE.Mesh(new THREE.SphereGeometry(.23,12,10),snowRoof);m.castShadow=true;scene.add(m);return m}
+function makeAvatar(team){let g=new THREE.Group();const body=new THREE.Mesh(new THREE.CylinderGeometry(.48,.58,.9,10),mat(team===0?'#c94d4d':'#347fcb'));body.position.y=.72;body.castShadow=true;g.add(body);let head=new THREE.Mesh(new THREE.SphereGeometry(.38,14,12),mat('#edc6a1'));head.position.y=1.35;head.castShadow=true;g.add(head);let hat=new THREE.Mesh(new THREE.SphereGeometry(.4,12,8,0,Math.PI*2,0,Math.PI/2),mat(team===0?'#8b3e3e':'#245d9c'));hat.position.y=1.58;g.add(hat);let arm=new THREE.Mesh(new THREE.CylinderGeometry(.12,.14,.62,8),mat('#e9c39e'));arm.position.set(.48,.85,0);arm.rotation.z=-.6;g.add(arm);let hb=new THREE.Group();hb.position.set(0,2.05,0);let bg=new THREE.Mesh(new THREE.PlaneGeometry(1.05,.13),mat('#26323a'));let fill=new THREE.Mesh(new THREE.PlaneGeometry(1,.09),mat('#42e16f'));fill.position.z=.01;hb.add(bg,fill);hb.userData.fill=fill;g.add(hb);g.userData.healthBar=hb;return g}
+let me={id:'local',x:-13,z:0,team:0,hp:100,mesh:makeAvatar(0),cool:0,dash:0};me.mesh.scale.setScalar(1.16);scene.add(me.mesh);
+const enemies=[];for(let i=0;i<3;i++){let p={id:'bot'+i,x:-10+Math.random()*4,z:-6+Math.random()*12,team:0,hp:100,mesh:makeAvatar(0),bot:true,cool:Math.random()};p.mesh.scale.setScalar(1.16);scene.add(p.mesh);enemies.push(p)}
+const bots=[];for(let i=0;i<4;i++){let p={id:'botB'+i,x:11+Math.random()*4,z:-8+Math.random()*16,team:1,hp:100,mesh:makeAvatar(1),bot:true,cool:Math.random()};p.mesh.scale.setScalar(1.16);scene.add(p.mesh);bots.push(p)}
+function updateAvatar(p){p.mesh.position.set(p.x,0,p.z);if(p.aim!==undefined)p.mesh.rotation.y=p.aim;let hb=p.mesh.userData.healthBar;if(hb&&hb.userData.fill){let ratio=THREE.MathUtils.clamp((p.hp??100)/100,0,1);hb.userData.fill.scale.x=ratio;hb.userData.fill.position.x=-(1-ratio)*.5;hb.userData.fill.material.color.set(ratio>.55?'#42e16f':ratio>.25?'#ffd34d':'#ff4545')}}
+updateAvatar(me);for(const p of [...enemies,...bots])updateAvatar(p);
+function blocked(x,z,r=.72){return obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+r)}
+function moveWithCollision(p,nx,nz,r=.72){if(!blocked(nx,p.z,r))p.x=nx;if(!blocked(p.x,nz,r))p.z=nz;p.x=THREE.MathUtils.clamp(p.x,-46,46);p.z=THREE.MathUtils.clamp(p.z,-46,46)}
+let shots=[];const BALL_SPEED=23,BALL_GRAVITY=0,DAMAGE=10;function fire(p,aim){let b={x:p.x,z:p.z,y:1.35,vx:Math.sin(aim)*BALL_SPEED,vz:Math.cos(aim)*BALL_SPEED,vy:0,life:2.3,team:p.team,owner:p.id||'local',mesh:snowballMesh()};shots.push(b);b.mesh.position.set(b.x,b.y,b.z)}
+function nearestEnemy(p){let candidates=[...enemies,...bots,...Array.from(remote.values())].filter(q=>q.team!==p.team&&q.hp>0);if(p.team===0)candidates.push(...bots.filter(q=>q.hp>0));else candidates.push(me,...enemies.filter(q=>q.hp>0));let best=null,dist=1e9;for(let q of candidates){if(q.team===p.team)continue;let d=Math.hypot(q.x-p.x,q.z-p.z);if(d<dist){dist=d;best=q}}return best}
+let scoreA=0,scoreB=0,roundOver=false;const MATCH_SECONDS=120;
+function updateScore(){document.getElementById('score').textContent='🔴 '+scoreA+' — '+scoreB+' 🔵'}
+function finishMatch(){if(roundOver)return;roundOver=true;active=false;const winner=scoreA===scoreB?'DRAW':scoreA>scoreB?'RED TEAM WINS':'BLUE TEAM WINS';document.getElementById('status').textContent='Match finished • '+winner+' • Final score '+scoreA+'–'+scoreB;
+const banner=document.getElementById('winnerBanner');banner.innerHTML=(winner==='DRAW'?'🤝 MATCH DRAW':winner==='RED TEAM WINS'?'🔴 RED TEAM WINS!':'🔵 BLUE TEAM WINS!')+'<small>FINAL SCORE&nbsp; '+scoreA+' — '+scoreB+'</small>';banner.style.display='block';clearTimeout(banner.hideTimer);banner.hideTimer=setTimeout(()=>{banner.style.display='none'},3000);
+document.getElementById('screen').style.display='flex';startBtn.textContent='PLAY AGAIN';startBtn.disabled=false;startBtn.style.opacity='1'}
+function awardPoint(team,killerId){if(team===0)scoreA++;else scoreB++;updateScore();if(online&&channel)channel.send({type:'broadcast',event:'score',payload:{team,killerId,scoreA,scoreB}})}
+function applyDamage(target,amount=DAMAGE,killerTeam=null,killerId=null){if(!target||target.hp<=0)return;target.hp=Math.max(0,target.hp-amount);updateAvatar(target);if(target===me)document.getElementById('health').textContent='❤️ '+target.hp;
+if(target.hp===0){if(target===me){target.respawn=0;target.mesh.visible=false;document.getElementById('health').textContent='❤️ 0'}else if(target.bot){target.respawn=0;target.mesh.visible=false}if(killerTeam!==null)awardPoint(killerTeam,killerId)}
+if(online&&target.id&&target.id!==playerId&&channel)channel.send({type:'broadcast',event:'damage',payload:{targetId:target.id,amount,killerTeam,killerId}})}
+const aimGuide=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xffe36a,transparent:true,opacity:.85}));
+aimGuide.visible=false;scene.add(aimGuide);
+let joy={x:0,y:0,active:false,id:null,cx:0,cy:0};const joyEl=document.getElementById('joy'),knob=document.getElementById('knob');
+joyEl.addEventListener('pointerdown',e=>{e.preventDefault();joy.active=true;joy.id=e.pointerId;let r=joyEl.getBoundingClientRect();joy.cx=r.left+r.width/2;joy.cy=r.top+r.height/2;joyEl.setPointerCapture(e.pointerId);joymove(e)});
+function joymove(e){if(!joy.active||e.pointerId!==joy.id)return;let x=e.clientX-joy.cx,y=e.clientY-joy.cy,n=Math.hypot(x,y),max=42;if(n>max){x=x/n*max;y=y/n*max}joy.x=x/max;joy.y=y/max;knob.style.transform=`translate(${x}px,${y}px)`}
+joyEl.addEventListener('pointermove',joymove);function joyend(e){if(e.pointerId!==joy.id)return;joy.active=false;joy.x=joy.y=0;knob.style.transform='translate(0,0)'}joyEl.addEventListener('pointerup',joyend);joyEl.addEventListener('pointercancel',joyend);
+document.getElementById('throw').addEventListener('pointerdown',e=>{e.preventDefault();if(!active||me.cool>0)return;me.cool=.30;let t=nearestEnemy(me);let angle=t?Math.atan2(t.x-me.x,t.z-me.z):me.mesh.rotation.y;me.aim=angle;
+const aimStart=new THREE.Vector3(me.x,1.35,me.z),aimEnd=new THREE.Vector3(me.x+Math.sin(angle)*12,1.35,me.z+Math.cos(angle)*12);
+aimGuide.geometry.setFromPoints([aimStart,aimEnd]);aimGuide.visible=true;
+fire(me,angle);if(online&&channel)channel.send({type:'broadcast',event:'shot',payload:{id:playerId,x:me.x,z:me.z,aim:angle,team:me.team}})});
+document.getElementById('dash').addEventListener('pointerdown',e=>{e.preventDefault();me.dash=.32});
+async function connectAndMatchmake(){
+  if(SUPABASE_URL.startsWith('YOUR_')||SUPABASE_ANON_KEY.startsWith('YOUR_'))throw new Error('Supabase URL/key are not configured in the HTML.');
+  supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+  const {data:authData,error:authError}=await supabase.auth.signInAnonymously();if(authError)throw authError;playerId=authData.user.id;me.id=playerId;
+  document.getElementById('status').textContent='Searching for 7 other players…';startBtn.disabled=true;startBtn.style.opacity='.6';
+  let found=null;
+  while(!found){
+    const {data,error}=await supabase.rpc('join_matchmaking');if(error)throw error;
+    if(data&&data.status==='matched'&&data.match_id){found=data;break}
+    const count=Number(data?.waiting_count??data?.players_count??1);document.getElementById('count').textContent='👥 '+Math.max(1,Math.min(8,count))+'/8';
+    document.getElementById('status').textContent='Waiting for players… '+Math.max(1,Math.min(8,count))+'/8';
+    await new Promise(resolve=>setTimeout(resolve,2500));
+  }
+  matchId=found.match_id;const {data:teamData,error:teamError}=await supabase.rpc('get_my_match_team',{p_match_id:matchId});if(teamError)throw teamError;
+  me.team=(Number(teamData)===1)?0:1;scene.remove(me.mesh);me.mesh=makeAvatar(me.team);me.mesh.scale.setScalar(1.16);scene.add(me.mesh);updateAvatar(me);
+  channel=supabase.channel('shin-jung-match:'+matchId,{config:{broadcast:{self:false},presence:{key:playerId}}});
+  channel.on('broadcast',{event:'state'},({payload})=>{if(payload.id===playerId)return;let p=remote.get(payload.id);if(!p){p={id:payload.id,name:payload.name,team:payload.team,x:payload.x,z:payload.z,hp:payload.hp,mesh:makeAvatar(payload.team)};p.mesh.scale.setScalar(1.16);scene.add(p.mesh);remote.set(p.id,p)}Object.assign(p,{x:payload.x,z:payload.z,team:payload.team,hp:payload.hp,name:payload.name});updateAvatar(p)});
+  channel.on('broadcast',{event:'shot'},({payload})=>{if(payload.id===playerId)return;let p={id:payload.id,x:payload.x,z:payload.z,team:payload.team};fire(p,payload.aim)});
+  channel.on('broadcast',{event:'damage'},({payload})=>{if(payload.targetId===playerId)applyDamage(me,payload.amount,payload.killerTeam,payload.killerId);else{let target=remote.get(payload.targetId);if(target)applyDamage(target,payload.amount,payload.killerTeam,payload.killerId)}});
+  channel.on('broadcast',{event:'score'},({payload})=>{scoreA=payload.scoreA;scoreB=payload.scoreB;updateScore()});
+  channel.on('presence',{event:'sync'},()=>{let state=channel.presenceState();document.getElementById('count').textContent='👥 '+Object.keys(state).length+'/8'});
+  await new Promise((resolve,reject)=>{let settled=false;channel.subscribe(async status=>{if(status==='SUBSCRIBED'&&!settled){settled=true;online=true;document.getElementById('status').textContent='Match found! Match '+matchId.slice(0,8);try{await channel.track({name:playerName,team:me.team,online_at:new Date().toISOString()});resolve()}catch(e){reject(e)}}else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){if(!settled){settled=true;reject(new Error('Realtime channel failed: '+status))}}})});
+}
+let active=false,last=performance.now(),elapsed=0,remaining=MATCH_SECONDS;
+const aiBtn=document.getElementById('aiMode'),onlineBtn=document.getElementById('onlineMode'),modeDesc=document.getElementById('modeDesc'),startBtn=document.getElementById('start'),onlineHelp=document.getElementById('onlineHelp');
+function selectMode(mode){gameMode=mode;aiBtn.classList.toggle('selected',mode==='ai');onlineBtn.classList.toggle('selected',mode==='online');modeDesc.textContent=mode==='ai'?'Offline battle: you and 3 AI teammates vs 4 AI opponents.':'Automatic matchmaking: 4 human players vs 4 human players. No room codes.';onlineHelp.style.display=mode==='online'?'block':'none';startBtn.textContent=mode==='ai'?'PLAY VS AI':'FIND 4v4 MATCH';document.getElementById('status').textContent=mode==='ai'?'AI mode ready':'Online: automatic matchmaking'}
+aiBtn.onclick=()=>selectMode('ai');onlineBtn.onclick=()=>selectMode('online');
+document.getElementById('start').onclick=async()=>{playerName=document.getElementById('name').value.trim()||'Snow Player';scoreA=scoreB=0;roundOver=false;remaining=MATCH_SECONDS;document.getElementById('winnerBanner').style.display='none';updateScore();document.getElementById('time').textContent='02:00';if(gameMode==='online'){try{await connectAndMatchmake()}catch(err){document.getElementById('status').textContent='Online error: '+(err.message||err);startBtn.disabled=false;startBtn.style.opacity='1';return}}else{online=false;if(channel&&supabase){supabase.removeChannel(channel);channel=null}me.team=0;me.hp=100;me.x=-13;me.z=0;updateAvatar(me);document.getElementById('health').textContent='❤️ 100'}document.getElementById('screen').style.display='none';active=true;last=performance.now();elapsed=0;requestAnimationFrame(loop)};
+function loop(now){if(!active)return;let dt=Math.min(.045,(now-last)/1000||0);last=now;elapsed+=dt;remaining=Math.max(0,remaining-dt);
+let mm=Math.floor(remaining/60),ss=Math.floor(remaining%60);document.getElementById('time').textContent=String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0');
+if(me.hp<=0){me.hp=100;me.x=-13;me.z=0;me.respawn=0;me.mesh.visible=true;updateAvatar(me);document.getElementById('health').textContent='❤️ 100'}
+let vx=joy.x,vz=joy.y,speed=me.dash>0?18:9.5;me.dash=Math.max(0,me.dash-dt);me.cool=Math.max(0,me.cool-dt);moveWithCollision(me,me.x+vx*speed*dt,me.z+vz*speed*dt,.72);if(Math.hypot(vx,vz)>.1)me.mesh.rotation.y=Math.atan2(vx,vz);me.aim=me.mesh.rotation.y;updateAvatar(me);
+for(const p of [...enemies,...bots]){if(p.hp<=0){p.hp=100;p.x=p.team===0?-12:12;p.z=(Math.random()-.5)*14;p.mesh.visible=true;updateAvatar(p);continue}p.cool-=dt;let t=nearestEnemy(p)||me;let dx=t.x-p.x,dz=t.z-p.z,d=Math.max(.1,Math.hypot(dx,dz));let nx=dx/d,nz=dz/d;let approach=d>11?1:d<6?-.65:.12;let strafe=Math.sin(elapsed*1.8+(p.x*1.7)+(p.z*.8))*.85;let dodge=Math.sin(elapsed*3.4+p.z*2.1)*.35;let moveX=nx*approach*4.2+(-nz)*strafe*3.2+nx*dodge;let moveZ=nz*approach*4.2+(nx)*strafe*3.2+nz*dodge;moveWithCollision(p,p.x+moveX*dt,p.z+moveZ*dt,.7);p.aim=Math.atan2(dx,dz);p.mesh.rotation.y=p.aim;updateAvatar(p);if(d<38&&p.cool<=0){fire(p,p.aim);p.cool=.30}}
+for(const b of shots){b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,b.z);
+let hitObstacle=obstacles.some(o=>Math.hypot(b.x-o.x,b.z-o.z)<o.r&&b.y<4.5);
+if(hitObstacle){b.life=0;scene.remove(b.mesh);continue}
+let targets=[me,...enemies,...bots,...Array.from(remote.values())].filter(t=>t.hp>0&&t.team!==b.team);let hit=targets.find(t=>Math.hypot(t.x-b.x,t.z-b.z)<1.65&&b.y>.15&&b.y<2.5);
+if(hit){applyDamage(hit,DAMAGE,b.team,b.owner);b.life=0;scene.remove(b.mesh)}
+if(b.y<=.18||b.life<=0||Math.abs(b.x)>50||Math.abs(b.z)>50){b.life=0;scene.remove(b.mesh)}}
+shots=shots.filter(b=>b.life>0&&Math.abs(b.x)<50&&Math.abs(b.z)<50);
+if(online&&Math.floor(elapsed*12)!==Math.floor((elapsed-dt)*12)&&channel)channel.send({type:'broadcast',event:'state',payload:{id:playerId,name:playerName,team:me.team,x:me.x,z:me.z,hp:me.hp}});
+const aimAngle=me.mesh.rotation.y;
+const aimStart=new THREE.Vector3(me.x,1.55,me.z),aimEnd=new THREE.Vector3(me.x+Math.sin(aimAngle)*18,1.55,me.z+Math.cos(aimAngle)*18);
+aimGuide.geometry.setFromPoints([aimStart,aimEnd]);aimGuide.visible=active;
+camera.position.x=me.x*.32;camera.position.z=me.z+30;camera.lookAt(me.x,0,me.z);document.getElementById('health').textContent='❤️ '+me.hp;renderer.render(scene,camera);
+if(remaining<=0){finishMatch();return}requestAnimationFrame(loop)}
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
