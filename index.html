@@ -56,6 +56,8 @@ input{display:block;width:100%;padding:12px;margin:8px 0;border-radius:12px;bord
 #winnerBanner{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;display:none;width:min(96vw,680px);padding:30px 22px;border:3px solid #fff;border-radius:18px;text-align:center;color:#fff;font-weight:1000;font-size:clamp(30px,8vw,54px);letter-spacing:1.5px;background:linear-gradient(135deg,#17364eee,#071d35f5);box-shadow:0 10px 35px #001b3c99;text-shadow:0 2px 8px #0008;pointer-events:none}
 #winnerBanner small{display:block;font-size:clamp(13px,3.5vw,18px);letter-spacing:0;margin-top:8px;color:#f2d16a}
 
+#audioControls{position:fixed;right:8px;top:72px;display:flex;gap:6px;z-index:8}
+.audioToggle{border-radius:10px;background:#17364ddd;color:white;border:1px solid #ffffff70;padding:6px 9px;font-size:10px;font-weight:900;box-shadow:0 2px 8px #2345}
  #devname{
   color: white;
   text-decoration: underline;
@@ -64,7 +66,7 @@ input{display:block;width:100%;padding:12px;margin:8px 0;border-radius:12px;bord
 </head>
 <body>
 <div id="hud"><div class="pill" id="count">👥 1/8</div><div class="pill" id="score">🔴 0 — 0 🔵</div><div class="pill" id="time">02:00</div><div class="pill" id="health">❤️ 100</div></div>
-<div id="note">SHIN JUNG • شین جنگ • Snow Fight</div><div id="winnerBanner"></div>
+<div id="note">SHIN JUNG • شین جنگ • Snow Fight</div><div id="winnerBanner"></div><div id="audioControls"><button id="musicToggle" class="audioToggle">♫ MUSIC ON</button><button id="sfxToggle" class="audioToggle">🔊 SFX ON</button></div>
 <div id="joy"><div id="knob"></div></div><button id="throw">❄ THROW</button><button id="dash">DASH</button>
 <div id="screen"><div class="panel">
 <h1>SHIN JUNG<span>شین جنگ</span></h1>
@@ -80,6 +82,45 @@ input{display:block;width:100%;padding:12px;margin:8px 0;border-radius:12px;bord
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+// Shin Jung audio: user-provided root-folder files for music and funny SFX.
+let audioCtx=null, musicEnabled=true, sfxEnabled=true, musicTimer=null, funnyTimer=null, currentFunnyAudio=null, lastFunnyIndex=-1;
+const bgMusic=new Audio('./background.mp3'); bgMusic.loop=true; bgMusic.volume=0.18; bgMusic.preload='auto';
+const funnyFiles=['./funny1.mp3','./funny2.mp3','./funny3.mp3'];
+function initAudio(){
+  if(!audioCtx){const AC=window.AudioContext||window.webkitAudioContext;if(AC)audioCtx=new AC();}
+  if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();
+}
+function startGameAudio(){
+  initAudio();
+  if(musicEnabled){bgMusic.currentTime=0;bgMusic.play().catch(()=>{});}
+  scheduleFunnySound();
+}
+function stopGameAudio(){clearTimeout(musicTimer);clearTimeout(funnyTimer);bgMusic.pause();if(currentFunnyAudio){currentFunnyAudio.pause();currentFunnyAudio.currentTime=0;currentFunnyAudio=null;}}
+function playFunnyFile(){
+  // Play only one funny clip at a time; skip triggers while a clip is already playing.
+  if(!sfxEnabled||!active||currentFunnyAudio)return;
+  let index=Math.floor(Math.random()*funnyFiles.length);
+  if(funnyFiles.length>1&&index===lastFunnyIndex)index=(index+1+Math.floor(Math.random()*(funnyFiles.length-1)))%funnyFiles.length;
+  lastFunnyIndex=index;
+  const sound=new Audio(funnyFiles[index]);sound.volume=0.65;currentFunnyAudio=sound;
+  const finish=()=>{if(currentFunnyAudio===sound)currentFunnyAudio=null;if(active&&sfxEnabled)scheduleFunnySound()};
+  sound.addEventListener('ended',finish,{once:true});
+  sound.addEventListener('error',finish,{once:true});
+  sound.play().catch(finish);
+}
+function scheduleFunnySound(){
+  clearTimeout(funnyTimer);
+  if(!active||!sfxEnabled||currentFunnyAudio)return;
+  // Random quiet gap between clips (3–9 seconds); next clip starts only after prior clip ends.
+  funnyTimer=setTimeout(()=>{playFunnyFile()},3000+Math.random()*6000);
+}
+function playSfx(kind){
+  if(!sfxEnabled)return;
+  // Keep the existing snowball throw sound; other game events use a random user funny sound.
+  if(kind==='throw'){initAudio();if(!audioCtx)return;const t=audioCtx.currentTime,osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type='sine';osc.frequency.setValueAtTime(520,t);osc.frequency.exponentialRampToValueAtTime(300,t+.09);gain.gain.setValueAtTime(.025,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.09);osc.connect(gain);gain.connect(audioCtx.destination);osc.start(t);osc.stop(t+.1);}
+  else playFunnyFile();
+}
+
 const SUPABASE_URL='https://xbwbzqzjoyurrwlkhnnv.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_ToCLPaiF0c4mhEJyXcTApA_0xVUrSzc';
 let supabase=null,channel=null,online=false,gameMode='ai',playerId=null,playerName='Snow Player',matchId=null;
@@ -147,7 +188,7 @@ let shots=[];const BALL_SPEED=23,BALL_GRAVITY=0,DAMAGE=10;function fire(p,aim){l
 function nearestEnemy(p){let candidates=online?Array.from(remote.values()).filter(q=>q.team!==p.team&&q.hp>0):[...enemies,...bots].filter(q=>q.active!==false&&q.team!==p.team&&q.hp>0);if(!online){if(p.team===0)candidates.push(...bots.filter(q=>q.active!==false&&q.hp>0));else candidates.push(me,...enemies.filter(q=>q.active!==false&&q.hp>0))}let best=null,dist=1e9;for(let q of candidates){if(q.team===p.team)continue;let d=Math.hypot(q.x-p.x,q.z-p.z);if(d<dist){dist=d;best=q}}return best}
 let scoreA=0,scoreB=0,roundOver=false;const MATCH_SECONDS=120;
 function updateScore(){document.getElementById('score').textContent='🔴 '+scoreA+' — '+scoreB+' 🔵'}
-function finishMatch(){if(roundOver)return;roundOver=true;active=false;const winner=scoreA===scoreB?'DRAW':scoreA>scoreB?'RED TEAM WINS':'BLUE TEAM WINS';document.getElementById('status').textContent='Match finished • '+winner+' • Final score '+scoreA+'–'+scoreB;
+function finishMatch(){if(roundOver)return;roundOver=true;active=false;stopGameAudio();const winner=scoreA===scoreB?'DRAW':scoreA>scoreB?'RED TEAM WINS':'BLUE TEAM WINS';document.getElementById('status').textContent='Match finished • '+winner+' • Final score '+scoreA+'–'+scoreB;
 const banner=document.getElementById('winnerBanner');banner.innerHTML=(winner==='DRAW'?'🤝 MATCH DRAW':winner==='RED TEAM WINS'?'🔴 RED TEAM WINS!':'🔵 BLUE TEAM WINS!')+'<small>FINAL SCORE&nbsp; '+scoreA+' — '+scoreB+'</small>';banner.style.display='block';clearTimeout(banner.hideTimer);banner.hideTimer=setTimeout(()=>{banner.style.display='none'},3000);
 document.getElementById('screen').style.display='flex';startBtn.textContent='PLAY AGAIN';startBtn.disabled=false;startBtn.style.opacity='1'}
 function awardPoint(team,killerId){if(team===0)scoreA++;else scoreB++;updateScore();if(online&&channel)channel.send({type:'broadcast',event:'score',payload:{team,killerId,scoreA,scoreB}})}
@@ -158,9 +199,9 @@ let joy={x:0,y:0,active:false,id:null,cx:0,cy:0};const joyEl=document.getElement
 joyEl.addEventListener('pointerdown',e=>{e.preventDefault();joy.active=true;joy.id=e.pointerId;let r=joyEl.getBoundingClientRect();joy.cx=r.left+r.width/2;joy.cy=r.top+r.height/2;joyEl.setPointerCapture(e.pointerId);joymove(e)});
 function joymove(e){if(!joy.active||e.pointerId!==joy.id)return;let x=e.clientX-joy.cx,y=e.clientY-joy.cy,n=Math.hypot(x,y),max=42;if(n>max){x=x/n*max;y=y/n*max}joy.x=x/max;joy.y=y/max;knob.style.transform=`translate(${x}px,${y}px)`}
 joyEl.addEventListener('pointermove',joymove);function joyend(e){if(e.pointerId!==joy.id)return;joy.active=false;joy.x=joy.y=0;knob.style.transform='translate(0,0)'}joyEl.addEventListener('pointerup',joyend);joyEl.addEventListener('pointercancel',joyend);
-document.getElementById('throw').addEventListener('pointerdown',e=>{e.preventDefault();if(!active||me.cool>0)return;me.cool=.30;let t=nearestEnemy(me);let angle=t?Math.atan2(t.x-me.x,t.z-me.z):me.mesh.rotation.y;me.aim=angle;
+document.getElementById('throw').addEventListener('pointerdown',e=>{e.preventDefault();if(!active||me.cool>0)return;me.cool=.30;playSfx('throw');let t=nearestEnemy(me);let angle=t?Math.atan2(t.x-me.x,t.z-me.z):me.mesh.rotation.y;me.aim=angle;
 fire(me,angle);if(online&&channel)channel.send({type:'broadcast',event:'shot',payload:{id:playerId,x:me.x,z:me.z,aim:angle,team:me.team}})});
-document.getElementById('dash').addEventListener('pointerdown',e=>{e.preventDefault();me.dash=.32});
+document.getElementById('dash').addEventListener('pointerdown',e=>{e.preventDefault();me.dash=.32;playSfx('dash')});
 async function connectAndMatchmake(){
   // Online mode must contain humans only: hide offline AI and clear old remote avatars.
   for(const bot of [...enemies,...bots])bot.mesh.visible=false;
@@ -192,7 +233,13 @@ const aiBtn=document.getElementById('aiMode'),onlineBtn=document.getElementById(
 function selectMode(mode){gameMode=mode;aiBtn.classList.toggle('selected',mode==='ai');onlineBtn.classList.toggle('selected',mode==='online');modeDesc.textContent=mode==='ai'?`Offline battle: ${teamSize}v${teamSize} with AI teammates and opponents.`:`Automatic matchmaking: ${teamSize}v${teamSize} human teams. No room codes.`;onlineHelp.style.display=mode==='online'?'block':'none';startBtn.textContent=mode==='ai'?'PLAY VS AI':'FIND '+teamSize+'v'+teamSize+' MATCH';document.getElementById('status').textContent=mode==='ai'?'AI mode ready':'Online: automatic matchmaking'}
 document.querySelectorAll('.sizeBtn').forEach(btn=>btn.addEventListener('click',()=>{teamSize=Number(btn.dataset.size);document.querySelectorAll('.sizeBtn').forEach(b=>b.classList.toggle('selected',b===btn));selectMode(gameMode)}));
 aiBtn.onclick=()=>selectMode('ai');onlineBtn.onclick=()=>selectMode('online');
-document.getElementById('start').onclick=async()=>{playerName=document.getElementById('name').value.trim();if(!playerName){document.getElementById('status').textContent='Please enter your nickname to start.';document.getElementById('name').focus();return}scoreA=scoreB=0;roundOver=false;remaining=MATCH_SECONDS;document.getElementById('winnerBanner').style.display='none';updateScore();document.getElementById('time').textContent='02:00';if(gameMode==='online'){try{await connectAndMatchmake()}catch(err){document.getElementById('status').textContent='Online error: '+(err.message||err);startBtn.disabled=false;startBtn.style.opacity='1';return}}else{online=false;if(channel&&supabase){supabase.removeChannel(channel);channel=null}for(let i=0;i<enemies.length;i++){enemies[i].active=i<teamSize-1;enemies[i].mesh.visible=enemies[i].active}for(let i=0;i<bots.length;i++){bots[i].active=i<teamSize;bots[i].mesh.visible=bots[i].active}for(const p of remote.values())scene.remove(p.mesh);remote.clear();me.team=0;me.hp=100;me.x=-13;me.z=0;scene.remove(me.mesh);me.mesh=makeAvatar(me.team,playerName);me.mesh.scale.setScalar(1.28);scene.add(me.mesh);me.mesh.visible=true;updateAvatar(me);document.getElementById('health').textContent='❤️ 100'}document.getElementById('screen').style.display='none';active=true;last=performance.now();elapsed=0;requestAnimationFrame(loop)};
+
+// Audio toggles (music starts only after the player's tap, respecting browser autoplay rules)
+const musicToggle=document.getElementById('musicToggle'),sfxToggle=document.getElementById('sfxToggle');
+musicToggle.onclick=()=>{initAudio();musicEnabled=!musicEnabled;musicToggle.textContent=musicEnabled?'♫ MUSIC ON':'♫ MUSIC OFF';if(musicEnabled&&active)bgMusic.play().catch(()=>{});else bgMusic.pause()};
+sfxToggle.onclick=()=>{sfxEnabled=!sfxEnabled;sfxToggle.textContent=sfxEnabled?'🔊 SFX ON':'🔇 SFX OFF';if(sfxEnabled&&active)scheduleFunnySound();else{clearTimeout(funnyTimer);if(currentFunnyAudio){currentFunnyAudio.pause();currentFunnyAudio.currentTime=0;currentFunnyAudio=null;}}};
+
+document.getElementById('start').onclick=async()=>{playerName=document.getElementById('name').value.trim();if(!playerName){document.getElementById('status').textContent='Please enter your nickname to start.';document.getElementById('name').focus();return}scoreA=scoreB=0;roundOver=false;remaining=MATCH_SECONDS;document.getElementById('winnerBanner').style.display='none';updateScore();document.getElementById('time').textContent='02:00';if(gameMode==='online'){try{await connectAndMatchmake()}catch(err){document.getElementById('status').textContent='Online error: '+(err.message||err);startBtn.disabled=false;startBtn.style.opacity='1';return}}else{online=false;if(channel&&supabase){supabase.removeChannel(channel);channel=null}for(let i=0;i<enemies.length;i++){enemies[i].active=i<teamSize-1;enemies[i].mesh.visible=enemies[i].active}for(let i=0;i<bots.length;i++){bots[i].active=i<teamSize;bots[i].mesh.visible=bots[i].active}for(const p of remote.values())scene.remove(p.mesh);remote.clear();me.team=0;me.hp=100;me.x=-13;me.z=0;scene.remove(me.mesh);me.mesh=makeAvatar(me.team,playerName);me.mesh.scale.setScalar(1.28);scene.add(me.mesh);me.mesh.visible=true;updateAvatar(me);document.getElementById('health').textContent='❤️ 100'}document.getElementById('screen').style.display='none';active=true;last=performance.now();elapsed=0;startGameAudio();requestAnimationFrame(loop)};
 function loop(now){if(!active)return;let dt=Math.min(.045,(now-last)/1000||0);last=now;elapsed+=dt;remaining=Math.max(0,remaining-dt);
 let mm=Math.floor(remaining/60),ss=Math.floor(remaining%60);document.getElementById('time').textContent=String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0');
 if(me.hp<=0){me.hp=100;me.x=me.team===0?-13:13;me.z=(Math.random()-.5)*8;me.respawn=0;me.mesh.visible=true;updateAvatar(me);document.getElementById('health').textContent='❤️ 100'}
@@ -202,7 +249,7 @@ for(const b of shots){b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.p
 let hitObstacle=obstacles.some(o=>Math.hypot(b.x-o.x,b.z-o.z)<o.r&&b.y<4.5);
 if(hitObstacle){b.life=0;scene.remove(b.mesh);continue}
 let targets=(online?[me,...Array.from(remote.values())]:[me,...enemies,...bots]).filter(t=>t.active!==false&&t.hp>0&&t.team!==b.team);let hit=targets.find(t=>Math.hypot(t.x-b.x,t.z-b.z)<1.65&&b.y>.15&&b.y<2.5);
-if(hit){if(!online||b.owner===playerId)applyDamage(hit,DAMAGE,b.team,b.owner);b.life=0;scene.remove(b.mesh)}
+if(hit){if(!online||b.owner===playerId){applyDamage(hit,DAMAGE,b.team,b.owner);playSfx(hit.hp<=DAMAGE?'ko':'hit');}b.life=0;scene.remove(b.mesh)}
 if(b.y<=.18||b.life<=0||Math.abs(b.x)>50||Math.abs(b.z)>50){b.life=0;scene.remove(b.mesh)}}
 shots=shots.filter(b=>b.life>0&&Math.abs(b.x)<50&&Math.abs(b.z)<50);
 if(online&&Math.floor(elapsed*12)!==Math.floor((elapsed-dt)*12)&&channel)channel.send({type:'broadcast',event:'state',payload:{id:playerId,name:playerName,team:me.team,x:me.x,z:me.z,hp:me.hp}});
